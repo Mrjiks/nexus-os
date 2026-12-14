@@ -11,8 +11,12 @@ import {
   STORAGE_KEY,
   uid
 } from './lib/storage';
+import { addDays } from './lib/dates';
+import { parseIcs } from './lib/ics';
+import { eventsForRange, slotToEvent, taskToEvent } from './lib/calendarExport';
 import NoteView from './components/NoteView';
 import QuickCapture from './components/QuickCapture';
+import CalendarSheet from './components/CalendarSheet';
 import TodayView from './views/TodayView';
 import NotesListView from './views/NotesListView';
 import TasksView from './views/TasksView';
@@ -26,7 +30,9 @@ const TABS = [
   { id: 'schedule', label: 'Schedule', icon: Calendar }
 ];
 
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const CALENDAR_COLORS = ['#a78bfa', '#34d399', '#fbbf24', '#f472b6', '#60a5fa', '#fb923c'];
+
+const escapeRegExp =(s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const touch = (note) => ({ ...note, updatedAt: Date.now() });
 
 function uniqueTitle(base, notes, ignoreId) {
@@ -49,10 +55,23 @@ export default function NexusOS() {
   const [taskMode, setTaskMode] = useState('list');
   const [taskFilter, setTaskFilter] = useState('open');
   const [capture, setCapture] = useState({ open: false, text: '' });
+  const [calendarRequest, setCalendarRequest] = useState(null);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
 
-  const { notes, schedule } = workspace;
+  const { notes, schedule, settings } = workspace;
+
+  const calendars = useMemo(
+    () => workspace.calendars.map((c, i) => ({ ...c, color: CALENDAR_COLORS[i % CALENDAR_COLORS.length] })),
+    [workspace.calendars]
+  );
+  const calendarEvents = useMemo(
+    () =>
+      calendars
+        .filter((c) => !c.hidden)
+        .flatMap((c) => c.events.map((e) => ({ ...e, color: c.color, calendarName: c.name }))),
+    [calendars]
+  );
 
   useEffect(() => {
     setSaveFailed(!saveWorkspace(workspace));
@@ -271,6 +290,46 @@ export default function NexusOS() {
     setWorkspace((ws) => ({ ...ws, schedule: ws.schedule.filter((s) => s.id !== slotId) }));
   }, []);
 
+  // ---------- Calendar ----------
+
+  const importCalendar = (text, fileName) => {
+    const result = parseIcs(text, { windowStart: addDays(today, -60), windowEnd: addDays(today, 400) });
+    const name = result.name || fileName.replace(/\.ics$/i, '') || 'Calendar';
+    if (!result.events.length) return { name, count: 0 };
+    const existing = workspace.calendars.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    setWorkspace((ws) => {
+      const others = ws.calendars.filter((c) => c.name.toLowerCase() !== name.toLowerCase());
+      const calendar = {
+        id: existing?.id || uid('cal'),
+        name,
+        importedAt: Date.now(),
+        hidden: false,
+        events: result.events
+      };
+      // Keep a re-imported calendar in its old position (and colour).
+      const index = ws.calendars.findIndex((c) => c.name.toLowerCase() === name.toLowerCase());
+      const next = [...others];
+      next.splice(index >= 0 ? index : next.length, 0, calendar);
+      return { ...ws, calendars: next };
+    });
+    return { name, count: result.events.length, replaced: Boolean(existing), truncated: result.total > result.events.length };
+  };
+
+  const removeCalendar = useCallback((id) => {
+    setWorkspace((ws) => ({ ...ws, calendars: ws.calendars.filter((c) => c.id !== id) }));
+  }, []);
+
+  const toggleCalendar = useCallback((id) => {
+    setWorkspace((ws) => ({
+      ...ws,
+      calendars: ws.calendars.map((c) => (c.id === id ? { ...c, hidden: !c.hidden } : c))
+    }));
+  }, []);
+
+  const updateSettings = useCallback((patch) => {
+    setWorkspace((ws) => ({ ...ws, settings: { ...ws.settings, ...patch } }));
+  }, []);
+
   const replaceWorkspace = useCallback((data) => {
     setWorkspace(data);
     setOpenNoteId(null);
@@ -288,7 +347,15 @@ export default function NexusOS() {
     deleteSlot,
     replaceWorkspace,
     resetWorkspace: () => replaceWorkspace(createDefaultWorkspace(today)),
-    exportData: () => exportWorkspace(workspace)
+    exportData: () => exportWorkspace(workspace),
+    addTaskToCalendar: (task) => setCalendarRequest({ name: task.title, events: [taskToEvent(task, settings, today)] }),
+    addSlotToCalendar: (slot) => setCalendarRequest({ name: slot.title, events: [slotToEvent(slot, settings)] }),
+    exportRange: (from, days, name) =>
+      setCalendarRequest({ name, events: eventsForRange(from, days, schedule, tasks, settings, today) }),
+    importCalendar,
+    removeCalendar,
+    toggleCalendar,
+    updateSettings
   };
 
   const selectTab = (id) => {
@@ -341,7 +408,16 @@ export default function NexusOS() {
       )}
 
       <main className="flex-1 w-full max-w-2xl mx-auto safe-x py-4">
-        {tab === 'today' && <TodayView today={today} tasks={tasks} schedule={schedule} install={install} actions={actions} />}
+        {tab === 'today' && (
+          <TodayView
+            today={today}
+            tasks={tasks}
+            schedule={schedule}
+            calendarEvents={calendarEvents}
+            install={install}
+            actions={actions}
+          />
+        )}
 
         {tab === 'notes' &&
           (openNote ? (
@@ -382,7 +458,16 @@ export default function NexusOS() {
           />
         )}
 
-        {tab === 'schedule' && <ScheduleView today={today} schedule={schedule} tasks={tasks} actions={actions} />}
+        {tab === 'schedule' && (
+          <ScheduleView
+            today={today}
+            schedule={schedule}
+            tasks={tasks}
+            calendars={calendars}
+            calendarEvents={calendarEvents}
+            actions={actions}
+          />
+        )}
 
         {tab === 'guide' && (
           <GuideView
@@ -400,7 +485,7 @@ export default function NexusOS() {
         </div>
       )}
 
-      {!capture.open && (
+      {!capture.open && !calendarRequest && (
         <button
           type="button"
           onClick={() => openCapture()}
@@ -421,6 +506,17 @@ export default function NexusOS() {
         today={today}
         onClose={closeCapture}
         onSubmit={submitCapture}
+      />
+
+      <CalendarSheet
+        request={calendarRequest}
+        settings={settings}
+        today={today}
+        onClose={() => setCalendarRequest(null)}
+        onDone={(message) => {
+          setCalendarRequest(null);
+          showToast(message);
+        }}
       />
 
       <nav className="fixed bottom-0 inset-x-0 z-30 bg-slate-950/95 backdrop-blur border-t border-slate-800 safe-bottom safe-x">

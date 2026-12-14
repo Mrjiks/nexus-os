@@ -9,6 +9,8 @@ It installs on an iPhone's Home Screen, runs full-screen and works offline. All 
 - **Wiki links:** tap `[[Note Title]]` to open that note; a link to a missing note creates it. Each note shows the notes that link to it, and renaming a note updates every link to it.
 - **Quick task syntax:** `Call Alex friday at 3pm #work !high` gives a due date, time, tag and priority. Relative words are saved as real dates.
 - **Views:** Today (overdue, due today, next 7 days, anytime), Tasks (list or board), Schedule (per-day time blocks).
+- **Calendar export:** tap the calendar button on a task or time block, or export a day or week, to add it to Apple Calendar (`.ics`) or Google Calendar. Events carry a reminder, so your phone's calendar sends the notification.
+- **Calendar import:** import an `.ics` export from Google, iCloud or Outlook in the Schedule tab. Its events, including recurring ones and time zones, show read-only next to your tasks. Import again to refresh.
 - **iPhone app:** home-screen icon, standalone full-screen mode, layout that fits the notch and home bar, no zoom when typing, keyboard-aware bottom sheet.
 - **Offline and updates:** a service worker caches the app; when you deploy a new version, the app shows an "Update available" bar instead of reloading by itself.
 - **Backup:** export or import a JSON file from the Guide screen (uses the iOS share sheet, so you can "Save to Files").
@@ -49,7 +51,9 @@ src/
   lib/dates.js         date and time helpers
   lib/nlp.js           quick task syntax parser
   lib/storage.js       localStorage, sample data, migration, export
-  components/          NoteView, QuickCapture, TaskCard, UpdatePrompt, InstallBanner, ui
+  lib/ics.js           .ics calendar writer/reader (recurrence, time zones)
+  lib/calendarExport.js  tasks and time blocks to calendar events
+  components/          NoteView, QuickCapture, CalendarSheet, TaskCard, UpdatePrompt, InstallBanner, ui
   views/               Today, Notes list, Tasks, Schedule, Guide
 public/                logo.svg and generated PNG icons
 ```

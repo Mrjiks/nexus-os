@@ -20,6 +20,7 @@ function TaskGroup({ title, icon, tasks, today, actions, tone }) {
             today={today}
             onToggle={() => actions.toggleTask(task.noteId, task.blockId)}
             onOpenNote={actions.openNote}
+            onAddToCalendar={() => actions.addTaskToCalendar(task)}
           />
         ))}
       </div>
@@ -27,7 +28,7 @@ function TaskGroup({ title, icon, tasks, today, actions, tone }) {
   );
 }
 
-export default function TodayView({ today, tasks, schedule, install, actions }) {
+export default function TodayView({ today, tasks, schedule, calendarEvents, install, actions }) {
   const [showDone, setShowDone] = useState(false);
 
   const groups = useMemo(() => {
@@ -47,6 +48,20 @@ export default function TodayView({ today, tasks, schedule, install, actions }) 
     () => schedule.filter((s) => s.date === today).sort((a, b) => a.time.localeCompare(b.time)),
     [schedule, today]
   );
+  const todayItems = useMemo(
+    () =>
+      [
+        ...todaySlots.map((s) => ({ kind: 'slot', key: s.id, time: s.time, slot: s })),
+        ...calendarEvents
+          .filter((e) => e.date === today && !e.allDay)
+          .map((e, i) => ({ kind: 'event', key: `ev-${i}-${e.uid}`, time: e.start, event: e }))
+      ].sort((a, b) => a.time.localeCompare(b.time)),
+    [todaySlots, calendarEvents, today]
+  );
+  const allDayToday = useMemo(
+    () => calendarEvents.filter((e) => e.date === today && e.allDay),
+    [calendarEvents, today]
+  );
   const now = new Date();
   const nowTime = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
   const taskByKey = useMemo(() => new Map(tasks.map((t) => [t.key, t])), [tasks]);
@@ -63,7 +78,7 @@ export default function TodayView({ today, tasks, schedule, install, actions }) 
             </span>
             <h2 className="text-xl font-semibold mt-0.5">{formatLongDate(today)}</h2>
             <p className="text-xs text-slate-400 mt-1">
-              {groups.today.length} due today · {groups.overdue.length} overdue · {todaySlots.length} time blocks
+              {groups.today.length} due today · {groups.overdue.length} overdue · {todayItems.length} scheduled
             </p>
           </div>
           <button
@@ -88,15 +103,39 @@ export default function TodayView({ today, tasks, schedule, install, actions }) 
         >
           Schedule
         </SectionTitle>
-        {todaySlots.length === 0 ? (
+        {allDayToday.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {allDayToday.map((e, i) => (
+              <span
+                key={`${e.uid}-${i}`}
+                className="text-xs px-2.5 py-1 rounded-lg bg-slate-900 border-l-2 text-slate-300"
+                style={{ borderLeftColor: e.color }}
+              >
+                {e.title}
+              </span>
+            ))}
+          </div>
+        )}
+        {todayItems.length === 0 ? (
           <p className="text-xs text-slate-500">Nothing scheduled. Add a time to a task, like “4pm”, to block it here.</p>
         ) : (
           <div className="rounded-xl bg-slate-900 border border-slate-800 divide-y divide-slate-800">
-            {todaySlots.map((slot) => {
+            {todayItems.map((item) => {
+              const past = item.time < nowTime;
+              if (item.kind === 'event') {
+                const e = item.event;
+                return (
+                  <div key={item.key} className={`flex items-center gap-3 px-3 py-2.5 ${past ? 'opacity-50' : ''}`}>
+                    <span className="text-xs font-mono text-slate-400 w-16 shrink-0">{formatTime(e.start)}</span>
+                    <span className="w-1 self-stretch rounded-full shrink-0" style={{ backgroundColor: e.color }} />
+                    <span className="text-sm flex-1 min-w-0 truncate text-slate-300">{e.title}</span>
+                  </div>
+                );
+              }
+              const { slot } = item;
               const linked = slot.taskRef ? taskByKey.get(slot.taskRef) : null;
-              const past = slot.time < nowTime;
               return (
-                <div key={slot.id} className={`flex items-center gap-3 px-3 py-2.5 ${past ? 'opacity-50' : ''}`}>
+                <div key={item.key} className={`flex items-center gap-3 px-3 py-2.5 ${past ? 'opacity-50' : ''}`}>
                   <span className="text-xs font-mono text-sky-400 w-16 shrink-0">{formatTime(slot.time)}</span>
                   <span className={`text-sm flex-1 min-w-0 truncate ${linked?.completed ? 'line-through text-slate-500' : ''}`}>
                     {slot.title}

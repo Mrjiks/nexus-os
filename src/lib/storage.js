@@ -62,7 +62,55 @@ export function createDefaultWorkspace(today = toISODate()) {
     { id: 's3', date: today, time: '15:00', title: 'Review mobile UX', tag: 'product' }
   ];
 
-  return { version: SCHEMA_VERSION, notes, schedule };
+  return { version: SCHEMA_VERSION, notes, schedule, calendars: [], settings: { ...DEFAULT_SETTINGS } };
+}
+
+export const REMINDER_OPTIONS = [
+  { value: -1, label: 'No reminder' },
+  { value: 0, label: 'At start time' },
+  { value: 5, label: '5 min before' },
+  { value: 10, label: '10 min before' },
+  { value: 15, label: '15 min before' },
+  { value: 30, label: '30 min before' },
+  { value: 60, label: '1 hour before' },
+  { value: 1440, label: '1 day before' }
+];
+export const DURATION_OPTIONS = [15, 30, 45, 60, 90, 120];
+export const DEFAULT_SETTINGS = { reminderMinutes: 15, eventMinutes: 60 };
+
+function sanitizeSettings(settings) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  return {
+    reminderMinutes: REMINDER_OPTIONS.some((o) => o.value === s.reminderMinutes)
+      ? s.reminderMinutes
+      : DEFAULT_SETTINGS.reminderMinutes,
+    eventMinutes: DURATION_OPTIONS.includes(s.eventMinutes) ? s.eventMinutes : DEFAULT_SETTINGS.eventMinutes
+  };
+}
+
+function sanitizeCalendarEvent(e) {
+  if (!e || typeof e !== 'object' || !isValidISODate(e.date)) return null;
+  const start = e.allDay ? null : normalizeTime(e.start);
+  return {
+    uid: typeof e.uid === 'string' ? e.uid : '',
+    title: typeof e.title === 'string' && e.title ? e.title : '(No title)',
+    location: typeof e.location === 'string' ? e.location : '',
+    date: e.date,
+    start,
+    end: start ? normalizeTime(e.end) : null,
+    allDay: !start
+  };
+}
+
+function sanitizeCalendar(cal) {
+  if (!cal || typeof cal !== 'object' || !Array.isArray(cal.events)) return null;
+  return {
+    id: typeof cal.id === 'string' && cal.id ? cal.id : uid('cal'),
+    name: typeof cal.name === 'string' && cal.name.trim() ? cal.name.trim() : 'Calendar',
+    importedAt: typeof cal.importedAt === 'number' ? cal.importedAt : Date.now(),
+    hidden: Boolean(cal.hidden),
+    events: cal.events.map(sanitizeCalendarEvent).filter(Boolean)
+  };
 }
 
 function sanitizeBlock(block, seen) {
@@ -119,7 +167,8 @@ export function normalizeWorkspace(data, today = toISODate()) {
   const schedule = Array.isArray(data.schedule)
     ? data.schedule.map((s) => sanitizeSlot(s, today)).filter(Boolean)
     : [];
-  return { version: SCHEMA_VERSION, notes, schedule };
+  const calendars = Array.isArray(data.calendars) ? data.calendars.map(sanitizeCalendar).filter(Boolean) : [];
+  return { version: SCHEMA_VERSION, notes, schedule, calendars, settings: sanitizeSettings(data.settings) };
 }
 
 export function loadWorkspace() {
@@ -147,12 +196,16 @@ export function saveWorkspace(workspace) {
 export async function exportWorkspace(workspace) {
   const filename = `nexusos-backup-${toISODate()}.json`;
   const json = JSON.stringify(workspace, null, 2);
-  const file = new File([json], filename, { type: 'application/json' });
+  return shareOrDownload(new File([json], filename, { type: 'application/json' }));
+}
 
+/** Saves a file: the share sheet on iPhone ("Save to Files"), a download elsewhere. */
+export async function shareOrDownload(file, { share = true } = {}) {
+  const filename = file.name;
   // On iPhone the share sheet ("Save to Files") is the reliable way to save a file.
-  if (navigator.canShare?.({ files: [file] })) {
+  if (share && navigator.canShare?.({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title: 'NexusOS backup' });
+      await navigator.share({ files: [file], title: filename });
       return 'shared';
     } catch (err) {
       if (err?.name === 'AbortError') return 'cancelled';

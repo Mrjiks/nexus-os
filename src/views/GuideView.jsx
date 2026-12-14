@@ -1,7 +1,18 @@
 import React, { useRef, useState } from 'react';
-import { BookOpen, CheckCircle2, ChevronDown, ChevronUp, Download, RotateCcw, Smartphone, Upload } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarDays,
+  CalendarPlus,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  RotateCcw,
+  Smartphone,
+  Upload
+} from 'lucide-react';
 import { IOSInstallSteps } from '../components/InstallBanner';
-import { normalizeWorkspace } from '../lib/storage';
+import { DURATION_OPTIONS, normalizeWorkspace, REMINDER_OPTIONS } from '../lib/storage';
 
 const SYNTAX = [
   ['!high  !medium  !low', 'Priority'],
@@ -27,7 +38,7 @@ const SECTIONS = [
   },
   {
     title: 'Plan your day',
-    body: 'Schedule shows time blocks per day. Tasks captured with a time are added automatically, and checking them off works there too.'
+    body: 'Schedule shows time blocks per day. Tasks captured with a time are added automatically, and checking them off works there too. Import your calendar (.ics) to see meetings alongside, and send tasks or a whole week to your phone’s calendar for reminders.'
   },
   {
     title: 'Your data stays on this device',
@@ -112,6 +123,47 @@ export default function GuideView({ workspace, openTaskCount, install, actions }
         ) : (
           <IOSInstallSteps />
         )}
+      </section>
+
+      <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
+        <h3 className="text-sm font-semibold flex items-center gap-2">
+          <CalendarDays className="w-4 h-4 text-sky-400" /> Calendar
+        </h3>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Tap <CalendarPlus className="w-3.5 h-3.5 inline text-sky-400" /> on a task or time block to add it to Apple or
+          Google Calendar. The calendar app then sends the reminder, even when NexusOS is closed.
+        </p>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="text-slate-300">Reminder</span>
+          <select
+            value={workspace.settings.reminderMinutes}
+            onChange={(e) => actions.updateSettings({ reminderMinutes: Number(e.target.value) })}
+            className="min-h-[40px] rounded-lg bg-slate-950 border border-slate-800 px-2 text-slate-200"
+          >
+            {REMINDER_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span className="text-slate-300">Event length</span>
+          <select
+            value={workspace.settings.eventMinutes}
+            onChange={(e) => actions.updateSettings({ eventMinutes: Number(e.target.value) })}
+            className="min-h-[40px] rounded-lg bg-slate-950 border border-slate-800 px-2 text-slate-200"
+          >
+            {DURATION_OPTIONS.map((m) => (
+              <option key={m} value={m}>
+                {m < 60 ? `${m} min` : `${m / 60} h`.replace('.5 h', '½ h')}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-[11px] text-slate-500">
+          To see your calendar inside NexusOS, import an .ics file at the bottom of the Schedule tab.
+        </p>
       </section>
 
       <section className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">

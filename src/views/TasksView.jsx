@@ -89,6 +89,7 @@ export default function TasksView({ tasks, today, mode, onModeChange, filter, on
                   onOpenNote={actions.openNote}
                   onCycleStatus={() => actions.cycleTask(task.noteId, task.blockId)}
                   onDelete={() => actions.deleteTask(task.noteId, task.blockId)}
+                  onAddToCalendar={() => actions.addTaskToCalendar(task)}
                 />
               ))}
             </div>

@@ -2,11 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { Bell, CalendarPlus, ExternalLink, Share, X } from 'lucide-react';
 import { formatRelativeDay, formatTime } from '../lib/dates';
 import { googleCalendarUrl } from '../lib/ics';
-import { openInCalendar, shareIcs } from '../lib/calendarExport';
+import { isIOS, openInCalendar, shareIcs } from '../lib/calendarExport';
 import { REMINDER_OPTIONS } from '../lib/storage';
+
+const ios = typeof navigator !== 'undefined' && isIOS();
 
 export default function CalendarSheet({ request, settings, today, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setError('');
+  }, [request]);
 
   useEffect(() => {
     if (!request) return undefined;
@@ -22,9 +29,19 @@ export default function CalendarSheet({ request, settings, today, onClose, onDon
 
   const run = async (fn, message) => {
     setBusy(true);
+    setError('');
     try {
       const result = await fn();
-      if (result !== 'cancelled') onDone(message);
+      if (result === 'cancelled') return;
+      if (result === 'failed' || result === 'unsupported') {
+        setError(
+          result === 'unsupported'
+            ? 'This iOS version can’t share files from web apps. Use Google Calendar, or update iOS.'
+            : 'Couldn’t open the share sheet. Try again, or use Google Calendar.'
+        );
+        return;
+      }
+      onDone(message);
     } finally {
       setBusy(false);
     }
@@ -83,12 +100,19 @@ export default function CalendarSheet({ request, settings, today, onClose, onDon
             <button
               type="button"
               disabled={busy}
-              onClick={() => run(() => openInCalendar(events, name), 'Opened in Calendar')}
+              onClick={() => run(() => openInCalendar(events, name), ios ? 'Calendar file shared' : 'Calendar file downloaded')}
               className="w-full min-h-[48px] rounded-xl bg-sky-500 text-slate-950 text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <CalendarPlus className="w-4 h-4" />
               Add to Calendar
             </button>
+            {ios && (
+              <p className="text-[11px] text-slate-400 leading-relaxed">
+                Opens the share sheet. Pick <b>Calendar</b> if it’s listed. Otherwise choose <b>Save to Files</b>, then tap
+                the file in the Files app and tap <b>Add</b>.
+              </p>
+            )}
+            {error && <p className="text-xs text-rose-300">{error}</p>}
             <div className="grid grid-cols-2 gap-2">
               {single && (
                 <a
@@ -96,23 +120,27 @@ export default function CalendarSheet({ request, settings, today, onClose, onDon
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => onDone('Opened Google Calendar')}
-                  className="min-h-[44px] rounded-xl bg-slate-800 text-sm text-slate-100 flex items-center justify-center gap-2"
+                  className={`min-h-[44px] rounded-xl bg-slate-800 text-sm text-slate-100 flex items-center justify-center gap-2 ${
+                    ios ? 'col-span-2' : ''
+                  }`}
                 >
                   <ExternalLink className="w-4 h-4" />
                   Google Calendar
                 </a>
               )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => run(() => shareIcs(events, name), 'Calendar file ready')}
-                className={`min-h-[44px] rounded-xl bg-slate-800 text-sm text-slate-100 flex items-center justify-center gap-2 disabled:opacity-50 ${
-                  single ? '' : 'col-span-2'
-                }`}
-              >
-                <Share className="w-4 h-4" />
-                Share .ics file
-              </button>
+              {!ios && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => shareIcs(events, name), 'Calendar file ready')}
+                  className={`min-h-[44px] rounded-xl bg-slate-800 text-sm text-slate-100 flex items-center justify-center gap-2 disabled:opacity-50 ${
+                    single ? '' : 'col-span-2'
+                  }`}
+                >
+                  <Share className="w-4 h-4" />
+                  Share .ics file
+                </button>
+              )}
             </div>
           </>
         )}

@@ -44,7 +44,7 @@ export function eventsForRange(from, days, schedule, tasks, settings, today) {
   );
 }
 
-function isIOS() {
+export function isIOS() {
   const ua = navigator.userAgent;
   return /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 }
@@ -55,17 +55,23 @@ function icsFile(events, name) {
 }
 
 /**
- * Opens events in the device calendar. On iPhone, Safari shows the .ics with an
- * "Add" / "Add All" button; elsewhere the file downloads and opens in the calendar app.
+ * Hands events to the device calendar.
+ * iPhone/iPad: the share sheet. Opening the file as a page (blob: or data: URL) leaves
+ * a Home Screen app on a blank screen with no way back, so we never navigate.
+ * Elsewhere: the .ics downloads and opens in the calendar app.
  */
 export async function openInCalendar(events, name) {
   const file = icsFile(events, name);
   if (isIOS()) {
-    const url = URL.createObjectURL(file);
-    const win = window.open(url, '_blank');
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    if (win) return 'opened';
-    return shareOrDownload(file);
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return 'shared';
+      } catch (err) {
+        return err?.name === 'AbortError' ? 'cancelled' : 'failed';
+      }
+    }
+    return 'unsupported';
   }
   return shareOrDownload(file, { share: false });
 }
